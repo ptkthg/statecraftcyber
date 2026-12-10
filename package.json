@@ -7,6 +7,8 @@
     "updates:local": "tsx scripts/run-local-updates.ts",
     "publication:export": "tsx scripts/export-publication.ts",
     "publication:deploy": "node scripts/publish-local.mjs",
+    "news:export": "tsx scripts/news-chatgpt-export.ts",
+    "news:import": "tsx scripts/news-chatgpt-import.ts",
     "updates:setup": "tsx scripts/setup-update-checkpoints.ts",
     "updates:check": "node scripts/check-updates.mjs",
     "test:updates:migration": "node scripts/verify-updates-migration.mjs",

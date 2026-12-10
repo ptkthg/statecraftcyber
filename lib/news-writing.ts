@@ -10,6 +10,27 @@ import { prioritizeNews } from './ai/news-priority';
 import { batchTokenEstimate, claudeBatchEnabled, pollAiBatches, submitAiBatch, type BatchInput } from './ai/batches';
 import type { EditorialArticle } from './intelligence/editorial-validation';
 
+/** Linha do NewsCache: só a matéria aprovada substitui o original. Compartilhada pelo coletor e pela importação manual. */
+export function newsRowData(article: NewsArticle, candidate: EditorialArticle | null, report: EditorialReport, persona: Persona, now: Date) {
+  const approved = report.publishable && candidate;
+  return {
+    title: approved ? candidate.chamada : article.title,
+    summary: approved ? candidate.linhaFina : article.summary,
+    content: approved ? candidate.lide + '\n\n' + candidate.corpo : article.content ?? '',
+    porQueImporta: approved ? candidate.porQueImporta : null,
+    persona: persona.id, desk: persona.name,
+    source: article.source, originalUrl: article.url,
+    sourceSnapshot: JSON.parse(JSON.stringify({ ...article, ...(approved ? { editorialFields: articleFields(candidate) } : {}) })),
+    sourcePublishedAt: Number.isFinite(Date.parse(article.publishedAt)) ? new Date(article.publishedAt) : null,
+    qualityReport: JSON.parse(JSON.stringify(report)), enrichedAt: now,
+  };
+}
+
+/** A pauta precisa de matéria quando não há relatório válido e ainda cabe tentativa, ou quando a fonte de uma publicada mudou. */
+export function needsEditorial(report: unknown, article: NewsArticle, now: Date): boolean {
+  return !validTextReport(report, newsEvidence(article)) && (!!report && typeof report === 'object' && 'sourceDigest' in report && report.sourceDigest !== sourceDigest(newsEvidence(article)) && 'state' in report && report.state === 'published' || canRetryEditorial(report, now));
+}
+
 /** Executado apenas pelo coletor. Falhas transitórias ficam para a próxima rodada. */
 export async function writeNewsBatch(articles: NewsArticle[], { limit = positiveInteger(process.env.NEWS_ARTICLES_PER_RUN, 30), now = new Date() }: { limit?: number; now?: Date } = {}): Promise<NewsArticle[]> {
   if (!process.env.ANTHROPIC_API_KEY?.trim()) {
@@ -39,19 +60,7 @@ export async function writeNewsBatch(articles: NewsArticle[], { limit = positive
       report = await reviewEditorial(source, writer.data, persona, report);
       if (report.reason.startsWith('deferred:')) return false;
     } else report = { ...report, state: writer.status === 'refused' || writer.reason === 'invalid_request' || writer.reason === 'source.invalid' ? 'kill' : 'hold', reason: writer.status === 'refused' ? `refusal:${writer.category}` : writer.reason, usage: writer.usage };
-    const candidate = writer?.status === 'ok' ? writer.data : null;
-    const approved = report.publishable && candidate;
-    const data = {
-      title: approved ? candidate.chamada : article.title,
-      summary: approved ? candidate.linhaFina : article.summary,
-      content: approved ? candidate.lide + '\n\n' + candidate.corpo : article.content ?? '',
-      porQueImporta: approved ? candidate.porQueImporta : null,
-      persona: persona.id, desk: persona.name,
-      source: article.source, originalUrl: article.url,
-      sourceSnapshot: JSON.parse(JSON.stringify({ ...article, ...(approved ? { editorialFields: articleFields(candidate) } : {}) })),
-      sourcePublishedAt: Number.isFinite(Date.parse(article.publishedAt)) ? new Date(article.publishedAt) : null,
-      qualityReport: JSON.parse(JSON.stringify(report)), enrichedAt: now,
-    };
+    const data = newsRowData(article, writer?.status === 'ok' ? writer.data : null, report, persona, now);
     const row = await prisma.newsCache.upsert({ where: { slug: article.slug }, create: { slug: article.slug, ...data }, update: data });
     previous.set(article.slug, row);
     return true;
@@ -60,8 +69,7 @@ export async function writeNewsBatch(articles: NewsArticle[], { limit = positive
   const kevRows = await prisma.cveCache.findMany({ where: { inCisaKev: true }, select: { id: true } });
   const candidates = prioritizeNews(articles, now, new Set(kevRows.map(row => row.id))).filter(article => {
     if (occupied.has(article.slug)) return false;
-    const report = previous.get(article.slug)?.qualityReport;
-    return !validTextReport(report, newsEvidence(article)) && (report && typeof report === 'object' && 'sourceDigest' in report && report.sourceDigest !== sourceDigest(newsEvidence(article)) && 'state' in report && report.state === 'published' || canRetryEditorial(report, now));
+    return needsEditorial(previous.get(article.slug)?.qualityReport, article, now);
   }).slice(0, limit);
   const pending: BatchInput<NewsArticle>[] = [];
   let pendingTokens = 0;
