@@ -154,3 +154,12 @@ it('o pacote pede a auditoria e traz o manual do editor', async () => {
   expect(pack?.markdown).toContain('"auditoria"');
   expect(pack?.markdown).toContain('editor de fechamento do Statecraft');
 });
+
+it('matéria aprovada continua publicável depois que o banco reordena as chaves', async () => {
+  const a = article('jsonb'), { db, upsert } = fakeDb([a]);
+  await importNewsReply(db, [reply('jsonb', { auditoria: audit() })], manifestFor(a), { now, editorAvailable: false });
+  const saved = savedOf(upsert) as { sourceSnapshot: { editorialFields: Record<string, string> } };
+  const fields = saved.sourceSnapshot.editorialFields;
+  saved.sourceSnapshot.editorialFields = { lide: fields.lide, corpo: fields.corpo, chamada: fields.chamada, linhaFina: fields.linhaFina, porQueImporta: fields.porQueImporta };
+  expect(newsForPublication([a], [saved as never])[0].contentOrigin).toBe('automated');
+});
