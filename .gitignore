@@ -45,6 +45,7 @@ next-env.d.ts
 .qa/
 .superpowers/
 data/publication/*.json
+data/chatgpt/
 
 .env*.local
 

@@ -1,7 +1,7 @@
 import type { NewsCache } from '@prisma/client';
 import type { NewsArticle } from '../news-feeds';
 import { validTextReport, validateTextFields } from '../intelligence/text-validation';
-import { validEditorialReport, checkEditorialFields } from '../intelligence/editorial-validation';
+import { validEditorialReport, checkEditorialFields, articleFields, type EditorialArticle} from '../intelligence/editorial-validation';
 import { safeSourceUrl } from '../intelligence/evidence';
 import { journalistForPersona } from '../journalists';
 import { validTranslation } from '../intelligence/translation-validation';
@@ -17,7 +17,8 @@ export const newsEvidence=(article:Pick<NewsArticle,'title'|'summary'|'content'>
 function approved(article:NewsArticle,cached:CachedNews):NewsArticle | null {
   const full=newsEvidence(article), fields={title:cached.title,summary:cached.summary,content:cached.content};
   const snapshot = cached.sourceSnapshot as { editorialFields?: Record<string,string> } | null;
-  const fieldsApproved = snapshot?.editorialFields;
+  // O JSONB do Postgres reordena as chaves, e o digest do conteúdo depende da ordem: restaura a ordem canônica.
+  const fieldsApproved: Record<string,string> | undefined = snapshot?.editorialFields && articleFields(snapshot.editorialFields as unknown as EditorialArticle);
   if (fieldsApproved && validEditorialReport(cached.qualityReport, full, fieldsApproved) && !checkEditorialFields(full, fieldsApproved).length && cached.title === fieldsApproved.chamada && cached.summary === fieldsApproved.linhaFina && cached.content === fieldsApproved.lide + '\n\n' + fieldsApproved.corpo && cached.porQueImporta === fieldsApproved.porQueImporta) return {...article,...fields,contentOrigin:'automated',porQueImporta:cached.porQueImporta ?? undefined,persona:cached.persona ?? undefined,desk:cached.desk ?? undefined,journalist:journalistForPersona(cached.persona)};
   // Sem matéria completa aprovada, vale a tradução de chamada e resumo pelo Haiku; o corpo segue o texto da fonte.
   if (validTranslation(cached.translation, full)) return {...article,title:cached.translation.titulo,summary:cached.translation.resumo,contentOrigin:'translated'};

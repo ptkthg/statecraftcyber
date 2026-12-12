@@ -1,4 +1,5 @@
 import Parser from "rss-parser";
+import sanitizeHtml from "sanitize-html";
 import { fetchWithPolicy } from './pipeline/http';
 import { sortRecentNews } from './news-order';
 
@@ -125,14 +126,39 @@ function cleanHtml(html: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
+// HTML from third-party feeds is untrusted: keep an allowlist of tags and attributes instead of
+// trying to strip dangerous ones (regex filters miss <img onerror>, <svg onload>, entity-encoded schemes).
+const FEED_ALLOWED_TAGS = [
+  "h2", "h3", "h4", "p", "br", "hr", "ul", "ol", "li",
+  "strong", "b", "em", "i", "u", "blockquote", "code", "pre", "a",
+  "figure", "figcaption", "img",
+  "table", "thead", "tbody", "tr", "th", "td",
+];
+
 export function sanitizeContent(html: string): string {
-  return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
-    .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, "")
-    .replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi, "")
-    .replace(/<embed[^>]*>/gi, "")
-    .replace(/on\w+\s*=\s*["'][^"']*["']/gi, "")
-    .replace(/javascript:/gi, "");
+  return sanitizeHtml(html, {
+    allowedTags: FEED_ALLOWED_TAGS,
+    allowedAttributes: {
+      a: ["href", "title", "target", "rel"],
+      img: ["src", "alt", "title", "width", "height", "loading", "referrerpolicy"],
+    },
+    allowedSchemes: ["http", "https", "mailto"],
+    allowedSchemesByTag: { img: ["http", "https"] },
+    allowProtocolRelative: false,
+    transformTags: {
+      a: (_tagName, attribs) => ({
+        tagName: "a",
+        attribs: {
+          ...(attribs.href ? { href: attribs.href } : {}),
+          ...(attribs.title ? { title: attribs.title } : {}),
+          target: "_blank",
+          rel: "noopener noreferrer nofollow",
+        },
+      }),
+      img: (_tagName, attribs) => ({ tagName: "img", attribs: { ...attribs, loading: "lazy", referrerpolicy: "no-referrer" } }),
+    },
+    disallowedTagsMode: "discard",
+  });
 }
 
 function extractImage(item: RssItem): string | undefined {
