@@ -30,13 +30,27 @@ async function storedRoutes() {
   };
 }
 
+// A publicação tem mais de 25 mil CVEs. Listar todas convida os rastreadores a pedir cada ficha;
+// o sitemap traz só as de maior relevância (KEV primeiro, depois as mais graves e recentes).
+const SITEMAP_CVE_LIMIT = 200;
+const SEVERITY_RANK: Record<string, number> = { CRITICAL: 3, HIGH: 2, MEDIUM: 1 };
+function relevantCves<T extends { inCisaKev: boolean; severity: string | null; cvssScore: number | null; published: string; lastModified: string }>(cves: T[]) {
+  return [...cves]
+    .sort((a, b) =>
+      Number(b.inCisaKev) - Number(a.inCisaKev) ||
+      (SEVERITY_RANK[b.severity ?? ""] ?? 0) - (SEVERITY_RANK[a.severity ?? ""] ?? 0) ||
+      (b.cvssScore ?? 0) - (a.cvssScore ?? 0) ||
+      b.published.localeCompare(a.published))
+    .slice(0, SITEMAP_CVE_LIMIT);
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = "https://statecraftcyber.vercel.app";
   const snapshot = await getPublishedSnapshot();
   const { briefings, newsArticles, cves } = snapshot ? {
     briefings: snapshot.briefings.briefings.map((briefing) => ({ slug: briefing.slug, updatedAt: briefing.updatedAt ?? briefing.createdAt })),
     newsArticles: snapshot.news.articles.map((article) => ({ slug: article.slug, lastModified: article.publishedAt })),
-    cves: snapshot.cves,
+    cves: relevantCves(snapshot.cves),
   } : await storedRoutes();
 
   const staticRoutes = ["/", "/threat-briefings", "/campanhas", "/noticias", "/cves", "/iocs", "/sobre", "/metodologia", "/creditos-visuais", "/redacao"].map(

@@ -21,6 +21,12 @@ import { relatedCveEvidence } from "@/lib/cves/relationships";
 import { SnapshotUnavailableError, snapshotMode } from "@/lib/publication/snapshot";
 import styles from "./cve-detail.module.css";
 type Props = { params: Promise<{ id: string }> };
+// Sem generateStaticParams o Next renderiza esta página a cada visita. Retornar []
+// faz cada ficha ser gerada uma vez e servida do cache, sem gastar CPU nas visitas seguintes.
+export const revalidate = 86400;
+export function generateStaticParams() {
+  return [];
+}
 const labels: Record<string, string> = {
   CRITICAL: "Crítica",
   HIGH: "Alta",

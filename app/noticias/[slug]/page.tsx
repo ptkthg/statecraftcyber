@@ -23,6 +23,13 @@ import { getPublishedSnapshot, snapshotMode } from '@/lib/publication/snapshot';
 
 const getCachedArticles = async () => (await getStoredNews()).articles;
 
+// Sem generateStaticParams o Next renderiza a matéria a cada visita. Retornar []
+// faz cada matéria ser gerada uma vez e servida do cache até a próxima revalidação.
+export const revalidate = 3600;
+export function generateStaticParams() {
+  return [];
+}
+
 
 
 const TYPE_STYLES: Record<ArticleType, { label: string; cls: string }> = {
