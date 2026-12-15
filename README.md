@@ -96,7 +96,7 @@ Coleta e publicação são operações separadas da verificação de código e d
 
 Cobertura e atualidade dependem das fontes e da última coleta publicada. CVSS mede severidade técnica; EPSS estima a probabilidade em 30 dias e não confirma exploração. Dados de inteligência devem ser validados em fontes primárias antes de ações críticas.
 
-Desenvolvido por [Patrick Santos](https://portfolioptk.vercel.app).
+Desenvolvido por [Patrick Santos](https://portfolioptk.pages.dev).
 
 ## Redação automatizada
 
